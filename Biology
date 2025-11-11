@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Conway's Game of Life</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827; /* bg-gray-900 */
+        }
+        /* Style range inputs for consistent cross-browser appearance */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #374151; /* bg-gray-700 */
+            border-radius: 9999px;
+            outline: none;
+            opacity: 0.7;
+            transition: opacity 0.2s;
+        }
+        input[type="range"]:hover {
+            opacity: 1;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #3b82f6; /* bg-blue-600 */
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            background: #3b82f6; /* bg-blue-600 */
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        /* Style for the canvas wrapper to allow scrolling on small screens */
+        .canvas-wrapper {
+            width: 100%;
+            overflow-x: auto;
+            border-radius: 0.5rem;
+            border: 1px solid #374151; /* border-gray-700 */
+        }
+        canvas {
+            display: block;
+            background-color: #ffffff; /* White background for "dead" cells */
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center min-h-screen p-4 md:p-8 text-gray-200">
+
+    <div class="w-full max-w-7xl">
+        <h1 class="text-3xl md:text-4xl font-bold text-center mb-6 text-white">Conway's Game of Life</h1>
+
+        <!-- Controls Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+            
+            <!-- Parameters Card -->
+            <div class="bg-gray-800 p-4 rounded-lg shadow-lg">
+                <h2 class="text-xl font-semibold mb-3 border-b border-gray-700 pb-2">Parameters</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="cell-size" class="block text-sm font-medium text-gray-400">Cell Size (px)</label>
+                        <input type="number" id="cell-size" value="10" min="2" class="mt-1 block w-full bg-gray-700 border-gray-600 rounded-md shadow-sm p-2 text-white">
+                    </div>
+                    <div>
+                        <label for="grid-width" class="block text-sm font-medium text-gray-400">Grid Width (cells)</label>
+                        <input type="number" id="grid-width" value="80" min="10" class="mt-1 block w-full bg-gray-700 border-gray-600 rounded-md shadow-sm p-2 text-white">
+                    </div>
+                    <div>
+                        <label for="grid-height" class="block text-sm font-medium text-gray-400">Grid Height (cells)</label>
+                        <input type="number" id="grid-height" value="60" min="10" class="mt-1 block w-full bg-gray-700 border-gray-600 rounded-md shadow-sm p-2 text-white">
+                    </div>
+                    <div>
+                        <label for="random-density" class="block text-sm font-medium text-gray-400">Random % (0-1)</label>
+                        <input type="number" id="random-density" value="0.2" min="0.01" max="1" step="0.01" class="mt-1 block w-full bg-gray-700 border-gray-600 rounded-md shadow-sm p-2 text-white">
+                    </div>
+                </div>
+                <button id="apply-btn" class="mt-4 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition duration-200">
+                    Apply & Reset Grid
+                </button>
+            </div>
+
+            <!-- Simulation Controls Card -->
+            <div class="bg-gray-800 p-4 rounded-lg shadow-lg">
+                <h2 class="text-xl font-semibold mb-3 border-b border-gray-700 pb-2">Controls</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <button id="start-stop-btn" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg transition duration-200">
+                        Start
+                    </button>
+                    <button id="step-btn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg transition duration-200">
+                        Step
+                    </button>
+                    <button id="random-btn" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded-lg transition duration-200">
+                        Randomize
+                    </button>
+                    <button id="clear-btn" class="bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-2 px-4 rounded-lg transition duration-200">
+                        Clear
+                    </button>
+                </div>
+            </div>
+
+            <!-- Speed Card -->
+            <div class="bg-gray-800 p-4 rounded-lg shadow-lg">
+                <h2 class="text-xl font-semibold mb-3 border-b border-gray-700 pb-2">Speed</h2>
+                <label for="speed-slider" class="block text-sm font-medium text-gray-400">
+                    Simulation Speed (<span id="speed-display">100</span> ms delay)
+                </label>
+                <span class="text-xs text-gray-500">Lower is faster</span>
+                <input type="range" id="speed-slider" min="50" max="1000" value="100" class="mt-2">
+            </div>
+
+        </div>
+
+        <!-- Canvas -->
+        <div class="canvas-wrapper shadow-2xl">
+            <canvas id="life-canvas"></canvas>
+        </div>
+
+    </div>
+
+    <script>
+        window.addEventListener('DOMContentLoaded', () => {
+            // --- DOM Elements ---
+            const canvas = document.getElementById('life-canvas');
+            const ctx = canvas.getContext('2d');
+
+            const applyBtn = document.getElementById('apply-btn');
+            const startStopBtn = document.getElementById('start-stop-btn');
+            const stepBtn = document.getElementById('step-btn');
+            const randomBtn = document.getElementById('random-btn');
+            const clearBtn = document.getElementById('clear-btn');
+            const speedSlider = document.getElementById('speed-slider');
+            const speedDisplay = document.getElementById('speed-display');
+
+            const cellSizeInput = document.getElementById('cell-size');
+            const gridWidthInput = document.getElementById('grid-width');
+            const gridHeightInput = document.getElementById('grid-height');
+            const randomDensityInput = document.getElementById('random-density');
+
+            // --- Simulation State ---
+            let cellSize = 10;
+            let COLS = 80;
+            let ROWS = 60;
+            let grid; // 2D array
+            let isRunning = false;
+            let simulationSpeed = 100;
+            let gameLoopTimeout;
+            
+            const ALIVE_COLOR = '#333333'; // Dark gray
+            const DEAD_COLOR = '#FFFFFF'; // White
+            const GRID_COLOR = '#EEEEEE'; // Light gray
+
+            // --- Core Logic ---
+
+            /** Creates a new 2D grid initialized to all 0s (dead) */
+            function createGrid(rows, cols) {
+                return new Array(rows).fill(null)
+                    .map(() => new Array(cols).fill(0));
+            }
+
+            /** Draws the entire grid onto the canvas */
+            function drawGrid() {
+                if (!ctx) return;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                for (let y = 0; y < ROWS; y++) {
+                    for (let x = 0; x < COLS; x++) {
+                        // Set fill color
+                        ctx.fillStyle = grid[y][x] === 1 ? ALIVE_COLOR : DEAD_COLOR;
+                        
+                        // Draw the cell
+                        ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+                        
+                        // Draw grid lines
+                        ctx.strokeStyle = GRID_COLOR;
+                        ctx.strokeRect(x * cellSize, y * cellSize, cellSize, cellSize);
+                    }
+                }
+            }
+
+            /** Counts live neighbours for a cell, with toroidal wrapping */
+            function countNeighbours(currentGrid, x, y) {
+                let count = 0;
+                for (let i = -1; i < 2; i++) {
+                    for (let j = -1; j < 2; j++) {
+                        if (i === 0 && j === 0) continue; // Skip self
+
+                        const row = (y + i + ROWS) % ROWS;
+                        const col = (x + j + COLS) % COLS;
+                        
+                        count += currentGrid[row][col];
+                    }
+                }
+                return count;
+            }
+
+            /** Computes the next generation based on the current grid */
+            function computeNextGeneration() {
+                const nextGrid = createGrid(ROWS, COLS);
+                
+                for (let y = 0; y < ROWS; y++) {
+                    for (let x = 0; x < COLS; x++) {
+                        const state = grid[y][x];
+                        const neighbours = countNeighbours(grid, x, y);
+
+                        // Apply Conway's rules
+                        if (state === 1 && (neighbours < 2 || neighbours > 3)) {
+                            nextGrid[y][x] = 0; // Die by under/overpopulation
+                        } else if (state === 0 && neighbours === 3) {
+                            nextGrid[y][x] = 1; // Born by reproduction
+                        } else {
+                            nextGrid[y][x] = state; // Survive
+                        }
+                    }
+                }
+                grid = nextGrid; // Swap grids
+            }
+
+            /** The main simulation loop */
+            function gameLoop() {
+                if (!isRunning) return;
+                
+                computeNextGeneration();
+                drawGrid();
+                
+                // Clear existing timeout to prevent overlap
+                if (gameLoopTimeout) clearTimeout(gameLoopTimeout);
+                
+                gameLoopTimeout = setTimeout(gameLoop, simulationSpeed);
+            }
+
+            /** Initializes or resets the simulation based on input parameters */
+            function init() {
+                // Stop any running simulation
+                if (isRunning) {
+                    toggleSimulation();
+                }
+
+                // Get values from inputs
+                cellSize = parseInt(cellSizeInput.value) || 10;
+                COLS = parseInt(gridWidthInput.value) || 80;
+                ROWS = parseInt(gridHeightInput.value) || 60;
+
+                // Set canvas dimensions
+                canvas.width = COLS * cellSize;
+                canvas.height = ROWS * cellSize;
+
+                // Set canvas context properties (resizing resets context)
+                ctx.strokeStyle = GRID_COLOR;
+                ctx.lineWidth = 1;
+                
+                // Create and draw the new grid
+                grid = createGrid(ROWS, COLS);
+                drawGrid();
+            }
+            
+            /** Toggles the simulation state between running and paused */
+            function toggleSimulation() {
+                isRunning = !isRunning;
+                if (isRunning) {
+                    startStopBtn.textContent = 'Stop';
+                    startStopBtn.classList.remove('bg-green-600', 'hover:bg-green-700');
+                    startStopBtn.classList.add('bg-red-600', 'hover:bg-red-700');
+                    stepBtn.disabled = true; // Disable step button while running
+                    stepBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                    gameLoop();
+                } else {
+                    startStopBtn.textContent = 'Start';
+                    startStopBtn.classList.remove('bg-red-600', 'hover:bg-red-700');
+                    startStopBtn.classList.add('bg-green-600', 'hover:bg-green-700');
+                    stepBtn.disabled = false;
+                    stepBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                    if (gameLoopTimeout) clearTimeout(gameLoopTimeout);
+                }
+            }
+
+            // --- Event Listeners ---
+
+            // Apply & Reset Button
+            applyBtn.addEventListener('click', init);
+
+            // Start/Stop Button
+            startStopBtn.addEventListener('click', toggleSimulation);
+
+            // Step Button
+            stepBtn.addEventListener('click', () => {
+                if (isRunning) return; // Should be disabled, but extra check
+                computeNextGeneration();
+                drawGrid();
+            });
+
+            // Clear Button
+            clearBtn.addEventListener('click', () => {
+                if (isRunning) {
+                    toggleSimulation(); // Stop simulation
+                }
+                grid = createGrid(ROWS, COLS);
+                drawGrid();
+            });
+
+            // Randomize Button
+            randomBtn.addEventListener('click', () => {
+                if (isRunning) {
+                    toggleSimulation(); // Stop simulation
+                }
+                const density = parseFloat(randomDensityInput.value) || 0.2;
+                for (let y = 0; y < ROWS; y++) {
+                    for (let x = 0; x < COLS; x++) {
+                        grid[y][x] = Math.random() < density ? 1 : 0;
+                    }
+                }
+                drawGrid();
+            });
+
+            // Speed Slider
+            speedSlider.addEventListener('input', (e) => {
+                simulationSpeed = parseInt(e.target.value);
+                speedDisplay.textContent = simulationSpeed;
+            });
+
+            // Canvas Click (for manual cell toggling)
+            canvas.addEventListener('click', (e) => {
+                if (isRunning) return; // Don't allow editing while running
+
+                const rect = canvas.getBoundingClientRect();
+                const x = Math.floor((e.clientX - rect.left) / cellSize);
+                const y = Math.floor((e.clientY - rect.top) / cellSize);
+
+                // Check bounds
+                if (x >= 0 && x < COLS && y >= 0 && y < ROWS) {
+                    // Toggle the cell state
+                    grid[y][x] = grid[y][x] === 1 ? 0 : 1;
+                    // Redraw just the one cell (more efficient, but full redraw is simpler)
+                    drawGrid();
+                }
+            });
+
+            // --- Initial Setup ---
+            init(); // Run once on load to set up the default grid
+        });
+    </script>
+</body>
+</html>
